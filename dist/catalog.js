@@ -119,6 +119,33 @@ function sheetRows(grid) {
   const labels = grid[header].map(fold)
   const column = (regex) => labels.findIndex(label => regex.test(label))
   const name = column(nameColumn)
+  if (labels.includes('formato original kg') && labels.includes('total original clp iva')) {
+    const formats = ['original', 'alternativo'].map(format => [
+      labels.indexOf(`formato ${format} kg`), labels.indexOf(`precio kg ${format} clp iva`), labels.indexOf(`total ${format} clp iva`)
+    ])
+    const notes = labels.indexOf('observaciones')
+    const box = labels.indexOf('unidades por caja')
+    const boxPrice = labels.indexOf('precio unitario clp')
+    return grid.slice(header + 1).flatMap(row => {
+      const product = String(row[name] ?? '').trim()
+      if (!product) return []
+      const available = !unavailable.test(row[notes] ?? '')
+      const byWeight = formats.flatMap(([size, perKg, total]) => {
+        const kilos = number(row[size])
+        if (kilos <= 0) return []
+        const gross = number(row[total], true) || Math.round(number(row[perKg], true) * kilos)
+        return [offer(product, kilos, 0, gross, 'kg', available && gross > 0)]
+      })
+      if (byWeight.length) {
+        return byWeight.filter((entry, index) => !byWeight.slice(0, index).some(previous =>
+          previous.size === entry.size && previous.gross === entry.gross))
+      }
+      const units = number(row[box])
+      if (!Number.isSafeInteger(units) || units <= 0) return []
+      const gross = number(row[formats[0][2]], true) || Math.round(number(row[boxPrice], true) * units)
+      return [offer(product, units, 0, gross, 'unidad', available && gross > 0)]
+    })
+  }
   const original = labels.indexOf('formato original')
   const originalPrice = labels.indexOf('precio unit original iva incl')
   const originalTotal = labels.indexOf('total formato original')
